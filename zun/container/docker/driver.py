@@ -450,8 +450,21 @@ class DockerDriver(driver.BaseDriver, driver.ContainerDriver,
         if not container.addresses:
             return
         for neutron_net in container.addresses:
-            network_driver.disconnect_container_from_network(
-                container, neutron_net)
+            try:
+                network_driver.disconnect_container_from_network(
+                    container, neutron_net)
+            except errors.APIError as e:
+                # Not connected: its start never joined the network, or an
+                # earlier delete got this far. The port is released all the
+                # same (the network driver does that whatever docker says),
+                # and the delete goes on to the next network and to the
+                # container itself, which would otherwise be left in docker
+                # with nothing in Zun to remove it.
+                if not is_not_connected(e):
+                    raise
+                LOG.debug('Container %(id)s was not connected to network '
+                          '%(net)s',
+                          {'id': container.uuid, 'net': neutron_net})
 
     def _cleanup_exposed_ports(self, neutron_api, container):
         exposed_ports = {}
