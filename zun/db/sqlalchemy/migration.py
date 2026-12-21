@@ -16,39 +16,19 @@
 
 import os
 
-import alembic
+from alembic import command as alembic_command
 from alembic import config as alembic_config
 import alembic.migration as alembic_migration
 from oslo_db import exception as db_exc
 from oslo_db.sqlalchemy import enginefacade
-from oslo_db.sqlalchemy.migration_cli import manager
 
 from zun.db.sqlalchemy import models
-
-import zun.conf
-
-_MANAGER = None
 
 
 def _alembic_config():
     path = os.path.join(os.path.dirname(__file__), 'alembic.ini')
     config = alembic_config.Config(path)
     return config
-
-
-def get_manager():
-    global _MANAGER
-    if not _MANAGER:
-        alembic_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), 'alembic.ini'))
-        migrate_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), 'alembic'))
-        migration_config = {'alembic_ini_path': alembic_path,
-                            'alembic_repo_path': migrate_path,
-                            'db_url': zun.conf.CONF.database.connection}
-        _MANAGER = manager.MigrationManager(migration_config)
-
-    return _MANAGER
 
 
 def version(config=None, engine=None):
@@ -70,9 +50,7 @@ def upgrade(version):
     :param version: Desired database version
     :type version: string
     """
-    version = version or 'head'
-
-    get_manager().upgrade(version)
+    alembic_command.upgrade(_alembic_config(), version or 'head')
 
 
 def stamp(revision, config=None):
@@ -85,7 +63,7 @@ def stamp(revision, config=None):
     :type revision: string
     """
     config = config or _alembic_config()
-    return alembic.command.stamp(config, revision=revision)
+    return alembic_command.stamp(config, revision=revision)
 
 
 def create_schema(config=None, engine=None):
@@ -115,4 +93,5 @@ def revision(message=None, autogenerate=False):
                          state
     :type autogenerate: bool
     """
-    return get_manager().revision(message=message, autogenerate=autogenerate)
+    return alembic_command.revision(
+        _alembic_config(), message=message, autogenerate=autogenerate)
