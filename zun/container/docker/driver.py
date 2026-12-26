@@ -45,7 +45,15 @@ ATTACH_FLAG = "/attach/ws?logs=0&stream=1&stdin=1&stdout=1&stderr=1"
 
 
 def is_not_found(e):
-    return '404' in str(e)
+    # NOTE(fivetime): By the status the daemon answered with. The text
+    # of a docker error carries the URL that was asked, and with it the
+    # container's id, so looking for '404' anywhere in it matched every
+    # error about a container whose id has those digits. Only an error
+    # that has no status is read as text.
+    status = getattr(e, 'status_code', None)
+    if isinstance(status, int):
+        return status == 404
+    return '404 Client Error' in str(e)
 
 
 def is_not_connected(e):
