@@ -454,6 +454,33 @@ class TestDockerDriver(base.DriverTestCase):
                 mock_container.container_id, force=True)
             self.assertEqual(2, mock_init.call_count)
 
+    @mock.patch('zun.container.docker.driver.DockerDriver'
+                '._cleanup_exposed_ports')
+    @mock.patch('zun.container.docker.driver.zun_network.driver')
+    def test_delete_goes_on_past_a_network_not_connected(self, mock_net,
+                                                         mock_ports):
+        # A container whose start failed to join its network (or whose
+        # earlier delete got as far as disconnecting it) is not connected:
+        # dockerd answers 500 "is not connected". That is no reason to
+        # leave the container itself behind, nor the next network.
+        not_connected = errors.APIError(
+            '500 Server Error: Internal Server Error ("container c-1 is '
+            'not connected to the network n-1")')
+        driver = mock_net.return_value
+        driver.disconnect_container_from_network.side_effect = [
+            not_connected, None]
+        self.mock_docker.remove_container = mock.Mock()
+        mock_container = self.mock_default_container
+        mock_container.addresses = {'net-1': [], 'net-2': []}
+
+        self.driver.delete(self.context, mock_container, True)
+
+        self.assertEqual(
+            2, driver.disconnect_container_from_network.call_count)
+        mock_ports.assert_called_once()
+        self.mock_docker.remove_container.assert_called_once_with(
+            mock_container.container_id, force=True)
+
     def test_list(self):
         self.mock_docker.list_containers.return_value = []
         self.driver.list(self.context)
